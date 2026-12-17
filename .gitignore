@@ -1,0 +1,35 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.keystore
+*.jks
+*.mobileprovision
+local.properties
+# Local data, dependencies, builds and caches
+node_modules/
+.cache/
+data/
+*.db
+*.db-*
+*.sqlite*
+dist/
+build/
+.gradle/
+.kotlin/
+*.apk
+*.aab
+*.ipa
+*.app/
+*.idsig
+*.zip
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.log
+# Editor and OS files
+.idea/
+.DS_Store
