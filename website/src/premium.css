@@ -602,3 +602,227 @@ footer nav {
 .auth .paper .row:first-child {
   margin-bottom: 0;
 }
+
+/* Subscription and follow-up tools */
+.usage,
+.first-invoice,
+.collection-item,
+.billing-total,
+.interest-note span,
+.perks li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.usage,
+.first-invoice,
+.interest-note {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.usage {
+  margin: 0 0 22px;
+  font-size: 13px;
+  color: var(--copy);
+}
+.usage > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.usage strong,
+.collection-item strong {
+  color: var(--ink);
+  font-weight: 560;
+}
+.usage p {
+  max-width: 395px;
+  line-height: 1.5;
+}
+.slots {
+  display: flex;
+  gap: 3px;
+}
+.slots i {
+  width: 21px;
+  height: 6px;
+  background: var(--line);
+  border-radius: 8px;
+}
+.slots i.used {
+  background: var(--violet);
+}
+.billing-card,
+.first-invoice {
+  background: linear-gradient(135deg, var(--soft), var(--panel) 48%);
+}
+.first-invoice {
+  padding: 24px;
+}
+.first-invoice p {
+  max-width: 54ch;
+  margin-top: 6px;
+}
+.billing-card p,
+.billing-total,
+.first-invoice p,
+.collection .boxhead span,
+.intervals button {
+  color: var(--copy);
+  line-height: 1.5;
+  font-size: 14px;
+}
+.billing-card h3,
+.first-invoice h3 {
+  font-size: 21px;
+  letter-spacing: -0.045em;
+}
+.membership,
+.intervals b {
+  background: var(--soft);
+  color: var(--violet);
+  font-weight: 560;
+  font-size: 12px;
+  padding: 4px 9px;
+  border-radius: 24px;
+  white-space: nowrap;
+}
+.perks {
+  list-style: none;
+  display: grid;
+  gap: 12px;
+  margin: 2px 0;
+  padding: 0;
+  line-height: 1.45;
+}
+.perks svg,
+.interest-note svg,
+.billing-total svg {
+  color: var(--violet);
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.intervals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.intervals button {
+  text-align: left;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 14px;
+  padding: 15px;
+  transition: background 0.2s;
+}
+.intervals button[aria-pressed="true"] {
+  border-color: var(--violet);
+  box-shadow: inset 0 0 0 1px var(--violet);
+  background: color-mix(in srgb, var(--soft) 62%, var(--panel));
+}
+.intervals span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 28px;
+  font-weight: 550;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.intervals strong {
+  font-size: 25px;
+  color: var(--ink);
+  letter-spacing: -0.05em;
+  font-weight: 580;
+}
+.intervals b {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 11px;
+}
+.billing-note,
+.promise {
+  background: var(--soft);
+  padding: 14px;
+  border-radius: 12px;
+  line-height: 1.55;
+  color: var(--ink);
+  font-size: 14px;
+}
+.promise {
+  display: grid;
+  gap: 12px;
+}
+.billing-card .text,
+.billing-note .text {
+  justify-self: start;
+}
+.collection-item {
+  padding: 16px 23px;
+  border-top: 1px solid var(--line);
+  width: 100%;
+  text-align: left;
+}
+.collection-item:hover {
+  background: var(--tint);
+}
+.collection-item > span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.collection-item > strong {
+  overflow-wrap: anywhere;
+  max-width: 48%;
+}
+.collection-item svg {
+  width: 16px;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.all-followups {
+  margin: 14px 23px;
+}
+.notice {
+  flex-wrap: wrap;
+}
+@media (max-width: 600px) {
+  .intervals button {
+    padding: 10px;
+    font-size: 12px;
+  }
+  .intervals strong {
+    font-size: 22px;
+  }
+  .intervals b {
+    padding: 2px 5px;
+  }
+  .collection-item,
+  .first-invoice {
+    padding: 16px;
+  }
+  .usage,
+  .usage > div {
+    gap: 8px;
+  }
+  .usage .text {
+    font-size: 13px;
+  }
+  .first-invoice .btn {
+    width: 100%;
+  }
+  .interest-note span {
+    gap: 6px;
+  }
+  .billing-card h3 {
+    font-size: 19px;
+  }
+  .toast {
+    white-space: normal;
+    width: max-content;
+    max-width: 90vw;
+  }
+}

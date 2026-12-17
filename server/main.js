@@ -1,3 +1,5 @@
+import { BillingUnavailable, reconcileDue } from "./billing.js";
+import { isPeriod } from "../shared/plans.js";
 import http from "node:http";
 import { mkdirSync, readFileSync, existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -168,11 +170,42 @@ export function makeHandler(store, provider = stripeBilling) {
       }
       const owner = store.owner(token);
       if (!owner) return reply(401, { error: "Please sign in." });
+      if (["billing", "billingSync"].includes(op)) {
+        const key = "billing-" + owner;
+        const recent = (attempts.get(key) || []).filter(
+          (n) => n > Date.now() - 60000,
+        );
+        check(
+          recent.length < 10,
+          "Please wait a minute before checking billing again.",
+        );
+        attempts.set(key, [...recent, Date.now()]);
+      }
+      if (op === "proInterest") {
+        check(
+          p.period === null ||
+            (!provider.ready &&
+              isPeriod(p.period) &&
+              store.load(owner).plan === "Free"),
+          "Choose a valid plan.",
+        );
+        store.interest(owner, p.period);
+      }
+      if (op === "billingSync") {
+        check(provider.ready && provider.refresh, "Billing is unavailable.");
+        await provider.refresh(store, owner);
+      }
       if (op === "billing")
         return reply(200, {
           url: (await provider.checkout(store, owner, p.period)).url,
         });
-      const state = ["login", "register", "load"].includes(op)
+      const state = [
+        "login",
+        "register",
+        "load",
+        "billingSync",
+        "proInterest",
+      ].includes(op)
         ? store.load(owner)
         : store.change(owner, op, p);
       const result = {
@@ -180,11 +213,16 @@ export function makeHandler(store, provider = stripeBilling) {
         mailReady: mailReady && !!state.verified,
         accountMail: mailReady,
         billingReady: provider.ready,
+        proInterest:
+          store.get("SELECT period FROM pro_interest WHERE owner=?", owner)
+            ?.period || null,
       };
       delete result.savedStages;
       if (native && ["login", "register"].includes(op)) result.token = token;
       reply(200, result);
     } catch (e) {
+      if (e instanceof BillingUnavailable)
+        return reply(503, { error: e.message });
       if (e.code && e.code.startsWith("ERR_SQLITE")) {
         console.error("Database request failed", e.code);
         return reply(503, { error: "Service busy. Try again." });
@@ -203,7 +241,7 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   mkdirSync("data", { recursive: true, mode: 0o700 });
-  const store = new Store("data/pay.db");
+  const store = new Store(process.env.DATABASE_PATH || "data/pay.db");
   http
     .createServer(makeHandler(store))
     .listen(port, "127.0.0.1", () => console.log("PayNudge at " + origin));
@@ -217,4 +255,14 @@ if (
     }
   }
   if (mailReady) run();
+  async function syncBilling() {
+    try {
+      await reconcileDue(store);
+    } catch {
+      console.error("Billing sync failed.");
+    } finally {
+      setTimeout(syncBilling, 60000);
+    }
+  }
+  if (stripeBilling.ready) syncBilling();
 }

@@ -48,6 +48,15 @@ import {
   stageLabel,
   tokens,
 } from "../../shared/model.js";
+import { Billing, Usage } from "./Billing.jsx";
+import {
+  FollowUp,
+  PromiseForm,
+  MailActions,
+  manualStage,
+} from "./FollowUp.jsx";
+import { scheduledInvoices } from "../../shared/model.js";
+import { isPeriod, prices, freeLimit } from "../../shared/plans.js";
 import mark from "../../brand/mark.svg";
 import plane from "../../brand/plane.svg";
 import "./style.css";
@@ -457,8 +466,10 @@ function Marketing({ open, start, user }) {
                   {!!i && <span className="featured">Full automation</span>}
                 </div>
                 <div className="cost">
-                  <strong>{i ? (annual ? "$25" : "$2.50") : "$0"}</strong> /{" "}
-                  {i && annual ? "year" : "month"}
+                  <strong>
+                    {i ? prices[annual ? "year" : "month"].display : "$0"}
+                  </strong>{" "}
+                  / {i && annual ? "year" : "month"}
                 </div>
                 <small>
                   {i
@@ -470,7 +481,7 @@ function Marketing({ open, start, user }) {
                       "Unlimited active invoices, fair use applies",
                       "Custom reminder schedules and templates",
                       "CSV imports and PDF attachments",
-                      "Client management and payment tracking",
+                      "Hold reminders for promised payments",
                       "Dashboard analytics and activity history",
                       "Automated email reminders",
                     ]
@@ -613,6 +624,7 @@ function Workspace({
   leave,
   page = "dashboard",
   demo,
+  account,
   error,
 }) {
   useEntry(
@@ -621,6 +633,7 @@ function Workspace({
       ? ".never-animate"
       : ".workspace main>.top,.workspace main>.stats,.workspace main>.box",
   );
+  const scheduled = scheduledInvoices(w);
   const day = today(w.zone),
     clients = w.clients,
     invoices = w.invoices,
@@ -764,9 +777,21 @@ function Workspace({
                   ? "Reminders paused"
                   : local
                     ? "On this device · Automatic emails are off"
-                    : "Email delivery is off · Preview only"}
+                    : w.accountMail
+                      ? "Verify your email to start automatic reminders"
+                      : "Automatic email is off · Prepare drafts manually"}
             </span>
-            {demo && <button onClick={leave}>Exit demo</button>}
+            {demo && (
+              <button onClick={() => link("register")}>
+                {local ? "Start on device" : "Start free"} →
+              </button>
+            )}
+            {!demo && !local && w.accountMail && !w.verified && (
+              <button onClick={() => link("verify")}>Verify email →</button>
+            )}
+            {!demo && w.paused && (
+              <button onClick={() => open("settings")}>Settings →</button>
+            )}
           </div>
         )}
         <div className="top row">
@@ -839,6 +864,11 @@ function Workspace({
           </div>
         </div>
         {error && <p className="err">{error}</p>}
+        {!preview &&
+          !demo &&
+          !local &&
+          ["dashboard", "invoices", "reminders"].includes(page) &&
+          w.plan === "Free" && <Usage w={w} upgrade={() => open("settings")} />}
         {page === "dashboard" && (
           <>
             <div className="stats">
@@ -921,6 +951,7 @@ function Workspace({
                 );
               })}
             </div>
+            {!preview && <FollowUp {...{ w, day, modal }} />}
             <div className="box">
               <div className="row boxhead">
                 <h3>Recent invoices</h3>
@@ -1050,10 +1081,10 @@ function Workspace({
             </div>
             <div className="box">
               <h3 className="boxhead">Next reminders</h3>
-              {invoices.some((i) =>
+              {scheduled.some((i) =>
                 schedule(w, i).some((s) => s.date >= day),
               ) ? (
-                invoices
+                scheduled
                   .flatMap((i) =>
                     schedule(w, i)
                       .filter((s) => s.date >= day)
@@ -1082,7 +1113,10 @@ function Workspace({
           </>
         )}
         {page === "settings" && (
-          <Preferences {...{ w, act, modal, demo, leave }} />
+          <>
+            {!demo && !local && <Billing {...{ w, act, ...account }} />}
+            <Preferences {...{ w, act, modal, demo, leave }} />
+          </>
         )}
       </main>
     </div>
@@ -1199,20 +1233,27 @@ function Preferences({ w, act, modal, demo, leave }) {
       {!local && !demo && (
         <section className="box form">
           <h3>Account security</h3>
-          {w.verified ? (
+          {!w.accountMail ? (
+            <p>
+              Verification and password reset are unavailable while email is
+              off.
+            </p>
+          ) : w.verified ? (
             <p>Verified · {w.email}</p>
           ) : (
             <a className="text" href="#verify">
               Verify email to activate reminders
             </a>
           )}
-          <a className="text" href="#forgot">
-            Reset password
-          </a>
+          {w.accountMail && (
+            <a className="text" href="#forgot">
+              Reset password
+            </a>
+          )}
         </section>
       )}
       <section className="box form">
-        {local && !demo ? (
+        {local && !demo && (
           <>
             <h3>Device workspace</h3>
             <p>
@@ -1220,68 +1261,8 @@ function Preferences({ w, act, modal, demo, leave }) {
               storage also clears your data.
             </p>
           </>
-        ) : (
-          <>
-            <h3>
-              {w.plan} plan {demo ? "· Demo" : ""}
-            </h3>
-            <p>
-              {w.subscription ||
-                (w.plan === "Free"
-                  ? "Up to 3 active invoices"
-                  : "Custom reminders, CSV imports and PDF attachments")}
-              {w.renewal
-                ? " · " +
-                  (w.ending ? "Ends " : "Renews ") +
-                  new Date(w.renewal * 1000).toLocaleDateString()
-                : ""}
-            </p>
-            {w.subscription === "past_due" && (
-              <p className="err">
-                Payment failed. Update your payment method in Manage billing.
-              </p>
-            )}
-            {w.billingHistory?.length > 0 && (
-              <details>
-                <summary>Subscription history ↓</summary>
-                {w.billingHistory.map((b, i) => (
-                  <p key={i}>
-                    {new Date(b.at).toLocaleDateString()} · {b.plan} ·{" "}
-                    {b.status}
-                  </p>
-                ))}
-              </details>
-            )}
-            {w.billingReady ? (
-              <div className="flex">
-                {w.plan === "Free" && (
-                  <>
-                    <Btn onClick={() => act("billing", { period: "month" })}>
-                      Pro · $2.50/mo
-                    </Btn>
-                    <Btn onClick={() => act("billing", { period: "year" })}>
-                      Pro · $25/yr
-                    </Btn>
-                  </>
-                )}
-                {w.portal && (
-                  <Btn
-                    kind="light"
-                    onClick={() => act("billing", { period: "portal" })}
-                  >
-                    Manage billing
-                  </Btn>
-                )}
-              </div>
-            ) : (
-              <p>
-                {demo
-                  ? "Sample data is saved on this device."
-                  : "Billing is not connected."}
-              </p>
-            )}
-          </>
         )}
+        {demo && <p>Sample data is saved on this device.</p>}
         {demo && (
           <Btn kind="light" onClick={() => modal({ type: "reset" })}>
             Reset sample data
@@ -1295,6 +1276,7 @@ function Preferences({ w, act, modal, demo, leave }) {
   );
 }
 const titles = {
+  queue: "All follow-ups",
   new: "Add invoice",
   edit: "Edit invoice",
   import: "Import invoices",
@@ -1326,7 +1308,10 @@ function Dialog({ m, w, act, modal, error, busy }) {
   const state = (state) => act("state", { id: i.id, state });
   const close = () => modal(null);
   const own = c ? w.invoices.filter((i) => i.client === c.id) : [];
-  const next = i ? schedule(w, i).filter((r) => r.date >= day) : [];
+  const covered = i && scheduledInvoices(w).some((x) => x.id === i.id);
+  const full =
+    !pro && !(i && active(i)) && w.invoices.filter(active).length >= freeLimit;
+  const next = covered ? schedule(w, i).filter((r) => r.date >= day) : [];
   const customer = i && w.clients.find((c) => c.id === i.client);
   const attach = async (file) => {
     if (!file) return;
@@ -1370,6 +1355,25 @@ function Dialog({ m, w, act, modal, error, busy }) {
             <X />
           </button>
         </div>
+        {type === "queue" &&
+          m.items.map((item) => (
+            <button
+              className="row list"
+              key={item.id}
+              onClick={() => modal({ type: "detail", i: item })}
+            >
+              <span>
+                {item.number}
+                <small>
+                  {item.promise
+                    ? "Promised by " + dateLabel(item.promise)
+                    : "Due " + dateLabel(item.due)}
+                </small>
+              </span>
+              {money(item.amount, item.currency)}
+              <ChevronRight />
+            </button>
+          ))}
         {["new", "edit"].includes(type) && (
           <form
             onSubmit={(e) => {
@@ -1481,6 +1485,12 @@ function Dialog({ m, w, act, modal, error, busy }) {
                 ? "Active invoices use your automatic reminder schedule."
                 : "Reminders are in preview mode. No email will be sent."}
             </small>
+            {full && (
+              <p className="billing-note">
+                Your three Free slots are in use. Save this draft, then close an
+                invoice or explore Pro in Settings.
+              </p>
+            )}
             <div className="row">
               <Btn
                 kind="light"
@@ -1489,7 +1499,7 @@ function Dialog({ m, w, act, modal, error, busy }) {
               >
                 Save draft
               </Btn>
-              <Btn value="Open" disabled={busy || attaching || !!err}>
+              <Btn value="Open" disabled={busy || attaching || !!err || full}>
                 {i ? "Save & activate" : "Add invoice"}
               </Btn>
             </div>
@@ -1536,6 +1546,21 @@ function Dialog({ m, w, act, modal, error, busy }) {
                   <Check />
                   Mark as paid
                 </Btn>
+                <PromiseForm {...{ w, i, day, act, busy }} />
+                {!covered && (
+                  <p>This invoice is outside your Free reminder limit.</p>
+                )}
+                {!(i.promise >= day) && (
+                  <Btn
+                    kind="light"
+                    onClick={() =>
+                      modal({ type: "mail", i, s: manualStage(w, i, day) })
+                    }
+                  >
+                    <Mail />
+                    Prepare a reminder
+                  </Btn>
+                )}
                 <h3>Upcoming reminders</h3>
                 {next.length ? (
                   next.map((t) => (
@@ -1558,9 +1583,15 @@ function Dialog({ m, w, act, modal, error, busy }) {
             ) : (
               <>
                 <small>Reminders are stopped.</small>
-                <Btn onClick={() => state("Open")}>
-                  {i.state === "Draft" ? "Activate" : "Reopen"} invoice
-                </Btn>
+                {full ? (
+                  <a className="text" href="#settings">
+                    Three active invoices · Explore Pro <ArrowRight />
+                  </a>
+                ) : (
+                  <Btn onClick={() => state("Open")}>
+                    {i.state === "Draft" ? "Activate" : "Reopen"} invoice
+                  </Btn>
+                )}
               </>
             )}
             {(active(i) || i.state === "Draft") && (
@@ -1579,6 +1610,9 @@ function Dialog({ m, w, act, modal, error, busy }) {
         {type === "mail" && (
           <>
             <Letter msg={compose(w, i, s)} />
+            {!routeNow().startsWith("demo-") && (
+              <MailActions {...{ w, i, s }} />
+            )}
             <Btn kind="light" onClick={() => modal({ type: "detail", i })}>
               View invoice
             </Btn>
@@ -1674,8 +1708,10 @@ function Dialog({ m, w, act, modal, error, busy }) {
             </form>
           ) : (
             <p>
-              CSV imports are available with Pro. See Settings for billing
-              options.
+              Import up to 500 invoices at once with Pro.{" "}
+              <a className="text" href="#settings">
+                Explore Pro →
+              </a>
             </p>
           ))}
         {type === "reset" && (
@@ -1772,7 +1808,13 @@ function Dialog({ m, w, act, modal, error, busy }) {
                   />
                 </label>
                 <small>{tokens.map((t) => "{{" + t + "}}").join("  ")}</small>
-                {pro ? <Btn>Save reminder</Btn> : <p>Editing requires Pro.</p>}
+                {pro ? (
+                  <Btn>Save reminder</Btn>
+                ) : (
+                  <a className="text" href="#settings">
+                    Customize reminders with Pro →
+                  </a>
+                )}
               </>
             )}
           </form>
@@ -1903,7 +1945,28 @@ function App() {
     [busy, B] = use(false),
     [toast, T] = use(""),
     [route, R] = use(routeNow);
-  const [plan, A] = use("free");
+  const [plan, A] = use(() => {
+    if (local) return "free";
+    const query = new URLSearchParams(location.search).get("plan");
+    if (isPeriod(query)) return query;
+    try {
+      return sessionStorage.getItem("pn-plan") || "free";
+    } catch {
+      return "free";
+    }
+  });
+  function selectPlan(value) {
+    const next = isPeriod(value) ? value : "free";
+    A(next);
+    if (!local)
+      try {
+        sessionStorage.setItem("pn-plan", next);
+      } catch {}
+  }
+  const outcome =
+    !local &&
+    route === "settings" &&
+    new URLSearchParams(location.search).get("billing");
   const page = route.replace(/^demo-/, "");
   const isDemo = route.startsWith("demo-");
   const workspace = nav.some((n) => n[0] === page);
@@ -1981,8 +2044,17 @@ function App() {
     if (workspace && !isDemo && !local) {
       let valid = true;
       api("load")
-        .then((r) => {
-          if (valid) U(r);
+        .then(async (r) => {
+          if (!valid) return;
+          U(r);
+          if (
+            r.billingReady &&
+            r.portal &&
+            ["return", "portal", "cancel"].includes(outcome)
+          ) {
+            const current = await api("billingSync");
+            if (valid) U(current);
+          }
         })
         .catch((err) => {
           if (valid) {
@@ -2059,14 +2131,9 @@ function App() {
           return;
         }
         U(result);
+        if (op === "billingSync" || op === "proInterest") return;
         if (op === "login" || op === "register") {
-          link(plan === "free" ? "dashboard" : "settings");
-          if (plan !== "free")
-            T(
-              plan === "year"
-                ? "Selected annual Pro · $25/year"
-                : "Selected monthly Pro · $2.50/month",
-            );
+          link(isPeriod(plan) ? "settings" : "dashboard");
           return;
         }
       }
@@ -2088,6 +2155,7 @@ function App() {
     if (!isDemo && !local) {
       try {
         await api("logout");
+        selectPlan("free");
         U(null);
       } catch {
         E("Sign out failed. Please try again.");
@@ -2117,6 +2185,7 @@ function App() {
         <Workspace
           key={route}
           {...{ w, page, modal, act, leave }}
+          account={{ plan, selectPlan, busy, outcome }}
           error={!m && error}
           demo={isDemo}
           open={isDemo ? open : link}
@@ -2199,6 +2268,19 @@ function App() {
               }}
             >
               <h2>{register ? "Create your workspace" : "Welcome back"}</h2>
+              {isPeriod(plan) && (
+                <p className="billing-note">
+                  {prices[plan].label} Pro · {prices[plan].display}/{plan}.
+                  Review your plan after signing in. Signup is free.{" "}
+                  <button
+                    type="button"
+                    className="text"
+                    onClick={() => selectPlan("free")}
+                  >
+                    Choose Free
+                  </button>
+                </p>
+              )}
               {register && (
                 <Field
                   label="Your name or business"
@@ -2255,10 +2337,10 @@ function App() {
       user={user}
       open={open}
       start={(p) => {
-        A(typeof p === "string" ? p : "free");
+        selectPlan(p);
         link(
           user
-            ? typeof p === "string" && p !== "free"
+            ? !local && isPeriod(p)
               ? "settings"
               : "dashboard"
             : "register",

@@ -4,6 +4,8 @@ import {
   createWorkspace,
   update,
   schedule,
+  needsFollowUp,
+  scheduledInvoices,
   today,
   shift,
   parseCSV,
@@ -97,7 +99,7 @@ async function db(zone = "UTC") {
   const store = new Store(":memory:"),
     token = await store.auth({ ...creds, zone }, true),
     owner = store.owner(token);
-  const w = store.change(owner, "invoice", row);
+  const w = store.change(owner, "invoice", { ...row, due: today(zone) });
   return { store, owner, token, i: w.invoices[0] };
 }
 test("account isolation, login, session revocation", async () => {
@@ -119,19 +121,20 @@ test("account isolation, login, session revocation", async () => {
 const time = (h) => new Date(day + "T" + h + "Z");
 test("duplicate workers, timezone, idempotency and pause on payment", async () => {
   const { store, owner, i } = await db("Asia/Kolkata");
+  const localTime = (h) => new Date(i.due + "T" + h + "Z");
   const calls = [],
     send = async ({ msg }, key) => calls.push({ msg, key });
-  await tick(store, send, time("03:29"));
+  await tick(store, send, localTime("03:29"));
   assert.equal(calls.length, 0);
   await Promise.all([
-    tick(store, send, time("03:30")),
-    tick(store, send, time("03:30")),
+    tick(store, send, localTime("03:30")),
+    tick(store, send, localTime("03:30")),
   ]);
-  await tick(store, send, time("04:30"));
+  await tick(store, send, localTime("04:30"));
   assert.equal(calls.length, 1);
   assert.ok(calls[0].msg.subject.includes(row.number));
   store.change(owner, "state", { id: i.id, state: "Paid" });
-  await tick(store, send, new Date(shift(day, 3) + "T13:00Z"));
+  await tick(store, send, new Date(shift(i.due, 3) + "T13:00Z"));
   assert.equal(calls.length, 1);
   assert.ok(store.load(owner).invoices[0].paid);
 });
@@ -155,4 +158,39 @@ test("Stripe signatures bind both timestamp and raw payload", () => {
     .digest("hex");
   assert.deepEqual(verify("{}", "t=" + ts + ",v1=" + digest, "fake"), {});
   assert.throws(() => verify("[]", "t=" + ts + ",v1=" + digest, "fake"));
+});
+test("promises pause scheduled messages, survive downgrade and surface missed payments", async () => {
+  const { store, owner, i } = await db();
+  const p = { id: i.id, until: shift(day, 3) };
+  assert.throws(() => store.change(owner, "promise", p), /Pro/);
+  store.save(owner, { ...store.load(owner), plan: "Pro" });
+  for (const until of [shift(day, -1), "2030-02-30", "bad"])
+    assert.throws(() => store.change(owner, "promise", { ...p, until }));
+  const w = store.change(owner, "promise", p);
+  assert.deepEqual(
+    schedule(w, w.invoices[0]).map((s) => s.offset),
+    [7, 14],
+  );
+  assert.equal(needsFollowUp(w, p.until).length, 0);
+  assert.equal(needsFollowUp(w, shift(p.until, 1))[0].id, i.id);
+  store.save(owner, { ...w, plan: "Free" });
+  let calls = 0;
+  for (const n of [0, 3, 4, 7]) {
+    await tick(store, async () => calls++, new Date(shift(day, n) + "T12:00Z"));
+    assert.equal(calls, n === 7 ? 1 : 0);
+  }
+  const paid = store.change(owner, "state", { id: i.id, state: "Paid" });
+  assert.equal(paid.invoices[0].promise, undefined);
+  assert.equal(needsFollowUp(paid).length, 0);
+});
+test("Free schedule after downgrade covers the three oldest open invoices", () => {
+  const w = update(pro, "import", {
+    rows: [0, 1, 2, 3, 4].map((n) => ({ ...row, number: "A" + n })),
+  });
+  assert.equal(scheduledInvoices(w).length, 5);
+  w.plan = "Free";
+  assert.deepEqual(
+    scheduledInvoices(w).map((i) => i.number),
+    ["A2", "A1", "A0"],
+  );
 });

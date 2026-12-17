@@ -1,3 +1,4 @@
+import { freeLimit } from "./plans.js";
 export function check(ok, message = "Invalid request") {
   if (!ok) throw Error(message);
 }
@@ -138,12 +139,26 @@ export function compose(w, i, s) {
     str.replace(/{{(\w+)}}/g, (t, k) => (Object.hasOwn(map, k) ? map[k] : t));
   return { to: c.email, subject: fill(s.subject), text: fill(s.body) };
 }
+export function scheduledInvoices(w) {
+  const open = w.invoices.filter(active);
+  return w.plan === "Pro" ? open : open.slice(-freeLimit);
+}
+export function needsFollowUp(w, day = today(w.zone)) {
+  return w.invoices
+    .filter((i) => active(i) && (i.promise ? i.promise < day : i.due <= day))
+    .sort((a, b) => a.due.localeCompare(b.due));
+}
 export function schedule(w, i) {
   return active(i) && !w.paused
     ? w.reminders
         .filter((s) => s.enabled && !i.done.includes(s.key))
         .map((s) => ({ ...s, date: shift(i.due, s.offset) }))
-        .filter((s) => s.date >= i.start && s.date >= i.issue)
+        .filter(
+          (s) =>
+            s.date >= i.start &&
+            s.date >= i.issue &&
+            (!i.promise || s.date > i.promise),
+        )
         .sort((a, b) => a.offset - b.offset)
     : [];
 }
@@ -269,10 +284,35 @@ export function update(source, action, p = {}, now = new Date()) {
       enabled: !!p.enabled,
     });
     log(w, s.name + " updated");
+  } else if (action === "promise") {
+    const i = w.invoices.find((item) => item.id === p.id);
+    check(i && active(i), "Choose an open invoice.");
+    if (p.until === null) {
+      delete i.promise;
+      log(w, "Payment promise cleared", i.number);
+    } else {
+      check(pro, "Tracking promised payments requires Pro.");
+      check(
+        typeof p.until === "string" &&
+          /^20\d\d-\d\d-\d\d$/.test(p.until) &&
+          p.until >= day &&
+          shift(p.until, 0) === p.until,
+        "Choose today or a future date.",
+      );
+      i.promise = p.until;
+      log(
+        w,
+        "Payment promised by " +
+          dateLabel(p.until) +
+          " · reminders on hold through that date",
+        i.number,
+      );
+    }
   } else if (action === "state") {
     let i = w.invoices.find((i) => i.id === p.id);
     check(i && ["Paid", "Cancelled", "Open", "Draft"].includes(p.state));
     if (i.state === p.state) return w;
+    delete i.promise;
     i.state = p.state;
     i.paid = p.state === "Paid" ? day : null;
     if (active(i)) i.start = day;
@@ -342,8 +382,11 @@ export function update(source, action, p = {}, now = new Date()) {
         start: old?.state === "Open" && old.due === r.due ? old.start : day,
         done: old?.done || [],
       };
-      if (old) Object.assign(old, i);
-      else w.invoices.unshift(i);
+      if (old) {
+        if (old.client !== i.client || old.due !== i.due || !active(i))
+          delete old.promise;
+        Object.assign(old, i);
+      } else w.invoices.unshift(i);
       const next = schedule(w, i)[0];
       log(
         w,
@@ -359,7 +402,7 @@ export function update(source, action, p = {}, now = new Date()) {
   } else throw Error("Unknown operation");
   const count = (x) => x.invoices.filter(active).length;
   check(
-    pro || count(w) <= Math.max(3, count(source)),
+    pro || count(w) <= Math.max(freeLimit, count(source)),
     "Free includes three active invoices. Close one or upgrade to Pro.",
   );
   return w;

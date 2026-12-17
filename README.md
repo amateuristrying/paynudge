@@ -27,6 +27,12 @@ Open [PayNudge locally](http://127.0.0.1:4310/). Choose **Sign up** for a new wo
 
 The server stores each account in SQLite under the ignored `data/` directory. Email and billing are disabled by default. To configure them, copy [.env.example](.env.example) to `.env` and follow the [operations guide](docs/PayNudge-Operations.md). Keep credentials and customer records out of version control.
 
+## Try the subscription workflow
+
+Open the [local demo](http://127.0.0.1:4310/demo-dashboard), select an overdue invoice under **Follow-ups** and record a payment promise. The dashboard moves that invoice to **On hold**. In a connected Free workspace, **Explore Pro** shows monthly and annual options. Without Stripe settings the form records a revocable launch notification request. Real upgrades require a matching subscription confirmed by Stripe.
+
+Run `npm run readiness` to check deployment settings and configured prices. Run `npm run metrics` to inspect aggregate workspace and subscription counts. See [subscription operations](docs/PayNudge-Operations.md#subscription-operations) for setup and testing.
+
 ## Shared resources
 
 | Directory | Purpose |

@@ -11,7 +11,7 @@ import {
   schedule,
   compose,
   today,
-  active,
+  scheduledInvoices,
 } from "../shared/model.js";
 const hash = (token) => createHash("sha256").update(token).digest("hex");
 const derive = (password, salt) =>
@@ -25,6 +25,12 @@ export class Store {
  CREATE TABLE IF NOT EXISTS jobs (key TEXT PRIMARY KEY,tries INTEGER,retry INTEGER,result TEXT);
  CREATE TABLE IF NOT EXISTS codes (owner TEXT, purpose TEXT, digest TEXT UNIQUE, expires INTEGER, PRIMARY KEY(owner,purpose));
  CREATE TABLE IF NOT EXISTS support (id TEXT PRIMARY KEY,email TEXT,message TEXT,created INTEGER);
+ CREATE TABLE IF NOT EXISTS checkout (
+   owner TEXT PRIMARY KEY, attempt TEXT UNIQUE NOT NULL, period TEXT NOT NULL,
+   fields TEXT NOT NULL, session TEXT, expires INTEGER NOT NULL
+ );
+ CREATE TABLE IF NOT EXISTS billing_sync (owner TEXT PRIMARY KEY, due INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS pro_interest (owner TEXT PRIMARY KEY, period TEXT NOT NULL, created INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY);`);
   }
   run(sql, ...args) {
@@ -174,6 +180,17 @@ export class Store {
     );
     return { ...JSON.parse(r.workspace), email: r.email, portal: !!r.customer };
   }
+  interest(owner, period) {
+    if (period === null)
+      this.run("DELETE FROM pro_interest WHERE owner=?", owner);
+    else
+      this.run(
+        "INSERT OR REPLACE INTO pro_interest VALUES(?,?,?)",
+        owner,
+        period,
+        Date.now(),
+      );
+  }
   save(owner, w) {
     this.run(
       "UPDATE accounts SET workspace=? WHERE id=?",
@@ -208,10 +225,7 @@ export async function tick(store, deliver, now = new Date(), limit = 100) {
       (process.env.ENABLE_EMAIL === "yes" && !w.verified)
     )
       continue;
-    const candidates = w.invoices
-      .filter(active)
-      .reverse()
-      .slice(0, w.plan === "Pro" ? undefined : 3);
+    const candidates = scheduledInvoices(w).reverse();
     for (const invoice of candidates) {
       // Never catch up by sending a backlog of stale messages at once.
       const s = schedule(w, invoice)
@@ -221,7 +235,7 @@ export async function tick(store, deliver, now = new Date(), limit = 100) {
       const key = owner + "-" + invoice.id + "-" + s.key;
       const claim = store.transaction(() => {
         const latest = store.load(owner),
-          i = latest.invoices.find((x) => x.id === invoice.id);
+          i = scheduledInvoices(latest).find((x) => x.id === invoice.id);
         if (
           !i ||
           !schedule(latest, i).some((t) => t.key === s.key && t.date === day)

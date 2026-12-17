@@ -11,11 +11,11 @@ export const pages = {
       ],
       [
         "Email and subscriptions",
-        "When connected, Resend receives the recipient, message and any attached invoice to deliver a reminder. Stripe handles the subscription checkout. PayNudge stores subscription identifiers and status. Your client pays you separately.",
+        "When connected, Resend receives the recipient, message and any attached invoice to deliver a reminder. Stripe handles the subscription checkout. PayNudge stores subscription identifiers and status. If you join the Pro list, we store your plan preference with your account to contact you once about availability. You can leave the list in Settings. Your client pays you separately.",
       ],
       [
         "On your device",
-        "The website uses an HTTP-only session cookie and saves your display preference on this device. The demo and offline edition keep their own local data. Use fictional information in the demo.",
+        "The website uses an HTTP-only session cookie and saves your display preference on this device. This browser tab remembers the plan you select during signup. The demo and offline edition keep their own local data. Use fictional information in the demo.",
       ],
       [
         "Retention and requests",
